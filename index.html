@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1f5f66">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Disegna!</title>
+<style>
+:root{--tavolo:#1f5f66;--scuro:#174a50;--foglio:#fff;--ink:#12363a;--sole:#ffd23f}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;position:fixed;inset:0;width:100%}
+body{background:var(--tavolo);font-family:system-ui,sans-serif;
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+  display:grid;grid-template:"azioni" auto "foglio" minmax(0,1fr) "attrezzi" auto "pastelli" auto / minmax(0,1fr);
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+button{border:0;background:none;padding:0;cursor:pointer;touch-action:manipulation;color:inherit;font:inherit}
+button:focus-visible{outline:3px solid var(--sole);outline-offset:2px}
+svg{display:block;width:30px;height:30px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+
+#azioni{grid-area:azioni;display:flex;justify-content:space-between;align-items:center;padding:8px 10px;gap:6px}
+.gruppo{display:flex;gap:6px}
+.az{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;color:#fff;background:var(--scuro)}
+.az:active{transform:scale(.92)}
+.az:disabled{opacity:.35}
+.mis i{display:block;border-radius:50%;background:#fff}
+.mis[aria-pressed=true]{background:#fff}
+.mis[aria-pressed=true] i{background:var(--ink)}
+
+#area{grid-area:foglio;position:relative;margin:0 10px;min-height:0}
+#tela{position:absolute;background:var(--foglio);border-radius:6px;touch-action:none;box-shadow:0 5px 0 #12454b;cursor:crosshair}
+#tela.nuovo{animation:arriva .35s ease-out}
+@keyframes arriva{from{transform:translateY(-105%) rotate(-4deg)}}
+
+#attrezzi{grid-area:attrezzi;display:flex;justify-content:center;gap:6px;padding:14px 10px 8px}
+.att{flex:1;max-width:72px;height:54px;border-radius:16px;background:var(--scuro);color:#fff;display:grid;place-items:center}
+.att[aria-pressed=true]{background:#fff;color:var(--ink)}
+.att .emo{font-size:28px;line-height:1}
+
+#pastelli{grid-area:pastelli;display:flex;justify-content:center;gap:3px;height:calc(74px + env(safe-area-inset-bottom));
+  padding:0 8px;overflow:hidden;align-items:flex-start}
+.pas{flex:1;max-width:46px;height:120px;transform:translateY(24px);transition:transform .16s ease-out;position:relative}
+.pas::before{content:"";position:absolute;inset:0 15% auto;height:22px;background:var(--c);clip-path:polygon(34% 0,66% 0,100% 100%,0 100%)}
+.pas::after{content:"";position:absolute;inset:21px 0 0;border-radius:4px 4px 0 0;
+  background:linear-gradient(90deg,#0003,#0000 30%,#fff4 55%,#0000 75%,#0002),
+  linear-gradient(var(--c) 9px,#ffffffd9 9px 12px,var(--c) 12px)}
+.pas[aria-pressed=true]{transform:translateY(4px)}
+
+#timbri{position:fixed;left:10px;right:10px;bottom:calc(156px + env(safe-area-inset-bottom));max-width:430px;margin:auto;
+  background:#fff;border-radius:20px;padding:10px;display:grid;grid-template-columns:repeat(6,1fr);gap:4px;box-shadow:0 8px 0 #0003;z-index:5}
+#timbri[hidden]{display:none}
+#timbri button{font-size:30px;height:52px;border-radius:12px;line-height:1}
+#timbri button[aria-pressed=true]{background:#b9e3e6}
+
+/* telefono in orizzontale: comandi ai lati, foglio al centro */
+@media (orientation:landscape) and (max-height:560px){
+  body{grid-template:"attrezzi foglio azioni" minmax(0,1fr) "pastelli pastelli pastelli" auto / auto minmax(0,1fr) auto}
+  #area{margin:8px 0 10px}
+  #attrezzi{display:grid;grid-template-columns:50px 50px;align-content:center;padding:8px}
+  .att{width:50px;height:50px}
+  #azioni{flex-direction:column;justify-content:center;padding:8px}
+  .gruppo{flex-wrap:wrap;width:102px;justify-content:center}
+  #pastelli{height:calc(52px + env(safe-area-inset-bottom))}
+  #timbri{bottom:70px;left:120px;right:120px}
+  #timbri button{height:46px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div id="azioni">
+  <div class="gruppo">
+    <button class="az" id="annulla" aria-label="Annulla"><svg viewBox="0 0 24 24"><path d="M8 5 3.5 9.5 8 14M4 9.5h10a5 5 0 0 1 0 10h-4"/></svg></button>
+    <button class="az" id="rifai" aria-label="Rifai"><svg viewBox="0 0 24 24"><path d="m16 5 4.500 4.500L16 14M20 9.500H10a5 5 0 0 0 0 10h4"/></svg></button>
+  </div>
+  <div class="gruppo" id="misure"></div>
+  <div class="gruppo">
+    <button class="az" id="nuovo" aria-label="Foglio nuovo"><svg viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6zM14 3v5h5M12.500 11.500v6M9.500 14.500h6"/></svg></button>
+    <button class="az" id="salva" aria-label="Salva il disegno"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10.500l5 5 5-5M4 20.500h16"/></svg></button>
+  </div>
+</div>
+
+<div id="area"><canvas id="tela" aria-label="Foglio da disegno"></canvas></div>
+
+<div id="attrezzi">
+  <button class="att" data-t="pennarello" aria-label="Pennarello"><svg viewBox="0 0 24 24"><path d="m4 20 1.500-5L16 4.500l3.500 3.500L9 18.500zM13.500 7l3.500 3.500"/></svg></button>
+  <button class="att" data-t="cera" aria-label="Pastello a cera"><svg viewBox="0 0 24 24"><path d="M3 17c2-6 4-9 5-8s-3 8-1 8 4-10 6-10-3 11-1 11 3-7 5-7-1 6 0 6 2-1 4-3" stroke-dasharray="3 2.800" stroke-width="3"/></svg></button>
+  <button class="att" data-t="arcobaleno" aria-label="Arcobaleno"><svg viewBox="0 0 24 24" stroke-width="2.800"><path d="M2.500 18a9.500 9.500 0 0 1 19 0" stroke="#ff4d5e"/><path d="M5.700 18a6.300 6.300 0 0 1 12.600 0" stroke="#ffa62b"/><path d="M8.900 18a3.100 3.100 0 0 1 6.200 0" stroke="#3fa9f5"/></svg></button>
+  <button class="att" data-t="secchiello" aria-label="Secchiello, colora dentro"><svg viewBox="0 0 24 24"><path d="m4 12 8-8 7.500 7.500-7 7a2 2 0 0 1-3 0L4 13.500zM4.500 12.500h14.500M9 3l3 3"/><path d="M21 16c1 1.600 1.300 2.200 1.300 3a1.300 1.300 0 0 1-2.600 0c0-.8.300-1.400 1.300-3z" fill="currentColor"/></svg></button>
+  <button class="att" data-t="timbro" aria-label="Timbri" aria-haspopup="true"><span class="emo" id="timbroIcona">⭐</span></button>
+  <button class="att" data-t="gomma" aria-label="Gomma"><svg viewBox="0 0 24 24"><path d="m3.500 15 10-10a2 2 0 0 1 3 0l4 4a2 2 0 0 1 0 3L13 19.500H8zM8.500 10l7 7M12 20.500h9"/></svg></button>
+</div>
+
+<div id="pastelli"></div>
+<div id="timbri" hidden></div>
+
+<script>
+const $ = s => document.querySelector(s);
+const tela = $('#tela'), area = $('#area');
+const ctx = tela.getContext('2d', {willReadFrequently: true});
+
+const COLORI = [['rosso','#e5243b'],['arancione','#ff8a1f'],['giallo','#ffd21f'],['verde chiaro','#8fd14f'],
+  ['verde','#1f9d55'],['azzurro','#4cc3f0'],['blu','#2456d6'],['viola','#8a3fd1'],['rosa','#ff7ab8'],
+  ['pesca','#f7c29b'],['marrone','#8a5230'],['nero','#1d1d1f']];
+const TIMBRI = ['⭐','❤️','🌸','🌈','☀️','🌙','🐱','🐶','🦋','🐟','🦖','🦄','🚗','🚀','⛵','🏠','🌳','⚽'];
+const MISURE = [['piccolo',8,6],['medio',18,14],['grande',40,24]]; // nome, tratto in px, pallino
+
+const st = {t:'pennarello', colore:COLORI[6][1], misura:1, timbro:'⭐'};
+let indietro = [], avanti = [], vuoto = true, tinta = 0;
+const MAX = 12;
+const dita = new Map(); // un tratto per ogni dito
+
+/* ---------- foglio ---------- */
+function scala(){ return tela.width / tela.getBoundingClientRect().width; }
+function foglioBianco(){
+  const r = area.getBoundingClientRect();
+  const k = Math.min(devicePixelRatio || 1, 2, 1800 / Math.max(r.width, r.height));
+  tela.width = Math.max(1, Math.round(r.width * k));
+  tela.height = Math.max(1, Math.round(r.height * k));
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, tela.width, tela.height);
+  vuoto = true; adatta();
+}
+// Se si ruota il telefono il disegno resta intero: si rimpicciolisce, non si taglia
+function adatta(){
+  const W = area.clientWidth, H = area.clientHeight;
+  const k = Math.min(W / tela.width, H / tela.height);
+  const w = tela.width * k, h = tela.height * k;
+  Object.assign(tela.style, {width:w+'px', height:h+'px', left:(W-w)/2+'px', top:(H-h)/2+'px'});
+}
+new ResizeObserver(() => { if (vuoto && !indietro.length && !dita.size) foglioBianco(); else adatta(); }).observe(area);
+
+/* ---------- annulla / rifai ---------- */
+const foto = () => ({img: ctx.getImageData(0, 0, tela.width, tela.height), vuoto});
+function ricorda(){ indietro.push(foto()); if (indietro.length > MAX) indietro.shift(); avanti = []; bottoni(); }
+function rimetti(f){ tela.width = f.img.width; tela.height = f.img.height; ctx.putImageData(f.img, 0, 0); vuoto = f.vuoto; adatta(); }
+function passo(da, a){
+  if (!da.length || dita.size) return;
+  a.push(foto()); rimetti(da.pop()); bottoni(); conserva();
+}
+function bottoni(){ $('#annulla').disabled = !indietro.length; $('#rifai').disabled = !avanti.length; }
+$('#annulla').onclick = () => passo(indietro, avanti);
+$('#rifai').onclick = () => passo(avanti, indietro);
+
+/* ---------- disegno ---------- */
+function punto(e){
+  const r = tela.getBoundingClientRect(), k = tela.width / r.width;
+  return {x:(e.clientX - r.left) * k, y:(e.clientY - r.top) * k};
+}
+const largo = () => MISURE[st.misura][1] * scala() * (st.t === 'gomma' ? 1.6 : 1);
+
+function cera(a, b, w, col){
+  const d = Math.hypot(b.x-a.x, b.y-a.y), n = Math.max(1, Math.ceil(d / (w * .12)));
+  const g = Math.max(1, scala() * 1.1), semi = Math.ceil(w / g * 1.5);
+  ctx.fillStyle = col; ctx.globalAlpha = .6;
+  for (let i = 1; i <= n; i++){
+    const x = a.x + (b.x-a.x)*i/n, y = a.y + (b.y-a.y)*i/n;
+    for (let j = 0; j < semi; j++){
+      const an = Math.random()*6.283, r = Math.sqrt(Math.random())*w/2;
+      ctx.fillRect(x + Math.cos(an)*r, y + Math.sin(an)*r, g, g);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+function timbra(p){
+  const s = [44, 76, 130][st.misura] * scala();
+  ctx.save(); ctx.translate(p.x, p.y); ctx.rotate((Math.random()-.5)*.5);
+  ctx.font = s + 'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#000';
+  ctx.fillText(st.timbro, 0, 0); ctx.restore();
+}
+function traccia(s, p){
+  const d = Math.hypot(p.x - s.p.x, p.y - s.p.y);
+  if (s.t === 'timbro'){ if (d > [44,76,130][st.misura]*scala()*1.05){ timbra(p); s.p = p; } return; }
+  if (d < 1) return;
+  const m = {x:(s.p.x+p.x)/2, y:(s.p.y+p.y)/2};
+  if (s.t === 'cera') cera(s.m, m, s.w, s.c);
+  else {
+    if (s.t === 'arcobaleno'){ tinta = (tinta + d / scala() * .9) % 360; s.c = `hsl(${tinta} 95% 55%)`; }
+    ctx.strokeStyle = s.c; ctx.lineWidth = s.w; ctx.lineCap = ctx.lineJoin = 'round';
+    ctx.beginPath(); ctx.moveTo(s.m.x, s.m.y); ctx.quadraticCurveTo(s.p.x, s.p.y, m.x, m.y); ctx.stroke();
+  }
+  s.p = p; s.m = m;
+}
+
+/* secchiello: riempie la zona toccata e sborda di 1-2 px sotto il contorno, così non restano aloni */
+function riempi(p, hex){
+  const W = tela.width, H = tela.height, X = p.x|0, Y = p.y|0;
+  if (X < 0 || Y < 0 || X >= W || Y >= H) return;
+  const img = ctx.getImageData(0, 0, W, H), d = img.data;
+  const c = [1,3,5].map(i => parseInt(hex.substr(i,2),16));
+  const o = (Y*W+X)*4, r0 = d[o], g0 = d[o+1], b0 = d[o+2];
+  const fatto = new Uint8Array(W*H), pila = [Y*W+X];
+  const ok = i => !fatto[i] && Math.abs(d[i*4]-r0)+Math.abs(d[i*4+1]-g0)+Math.abs(d[i*4+2]-b0) < 110;
+  while (pila.length){
+    const i = pila.pop(); if (!ok(i)) continue;
+    const riga = i - i%W; let a = i, b = i;
+    while (a > riga && ok(a-1)) a--;
+    while (b < riga+W-1 && ok(b+1)) b++;
+    let su = false, giu = false;
+    for (let k = a; k <= b; k++){
+      fatto[k] = 1;
+      if (k >= W){ const v = ok(k-W); if (v && !su) pila.push(k-W); su = v; }
+      if (k < W*(H-1)){ const v = ok(k+W); if (v && !giu) pila.push(k+W); giu = v; }
+    }
+  }
+  for (let v = 1; v <= 2; v++) for (let i = 0; i < W*H; i++) if (fatto[i] === v){
+    const x = i%W;
+    if (x && !fatto[i-1]) fatto[i-1] = v+1;
+    if (x < W-1 && !fatto[i+1]) fatto[i+1] = v+1;
+    if (i >= W && !fatto[i-W]) fatto[i-W] = v+1;
+    if (i < W*(H-1) && !fatto[i+W]) fatto[i+W] = v+1;
+  }
+  for (let i = 0; i < W*H; i++) if (fatto[i]){ const j = i*4; d[j]=c[0]; d[j+1]=c[1]; d[j+2]=c[2]; }
+  ctx.putImageData(img, 0, 0);
+}
+
+tela.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse' && e.button) return;
+  e.preventDefault(); $('#timbri').hidden = true;
+  if (!dita.size) ricorda();
+  vuoto = false;
+  try { tela.setPointerCapture(e.pointerId); } catch {}
+  const p = punto(e), w = largo();
+  const c = st.t === 'gomma' ? '#fff' : st.t === 'arcobaleno' ? `hsl(${tinta} 95% 55%)` : st.colore;
+  dita.set(e.pointerId, {t:st.t, p, m:p, w, c});
+  if (st.t === 'secchiello') riempi(p, st.colore);
+  else if (st.t === 'timbro') timbra(p);
+  else if (st.t === 'cera') for (let i = 0; i < 5; i++) cera(p, p, w, c);
+  else { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(p.x, p.y, w/2, 0, 7); ctx.fill(); }
+});
+tela.addEventListener('pointermove', e => {
+  const s = dita.get(e.pointerId); if (!s || s.t === 'secchiello') return;
+  const lista = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+  for (const q of lista.length ? lista : [e]) traccia(s, punto(q));
+});
+for (const ev of ['pointerup','pointercancel','lostpointercapture'])
+  tela.addEventListener(ev, e => { if (dita.delete(e.pointerId)) conserva(); });
+
+/* ---------- comandi ---------- */
+function premi(sel, on){ document.querySelectorAll(sel).forEach(b => b.setAttribute('aria-pressed', on(b))); }
+function aggiorna(){
+  premi('.att', b => b.dataset.t === st.t);
+  premi('.pas', b => b.dataset.c === st.colore && ['pennarello','cera','secchiello'].includes(st.t));
+  premi('.mis', b => +b.dataset.m === st.misura);
+  premi('#timbri button', b => b.textContent === st.timbro);
+  $('#timbroIcona').textContent = st.timbro;
+}
+function crea(padre, classe, nome, dati, html, fn){
+  const b = document.createElement('button');
+  b.className = classe; b.setAttribute('aria-label', nome); Object.assign(b.dataset, dati);
+  b.innerHTML = html; b.onclick = fn; $(padre).append(b); return b;
+}
+COLORI.forEach(([n, c]) => crea('#pastelli', 'pas', n, {c}, '', () => {
+  st.colore = c; $('#timbri').hidden = true;
+  if (!['pennarello','cera','secchiello'].includes(st.t)) st.t = 'pennarello';
+  aggiorna();
+}).style.setProperty('--c', c));
+MISURE.forEach(([n,, px], m) => crea('#misure', 'az mis', 'Tratto ' + n, {m}, `<i style="width:${px}px;height:${px}px"></i>`,
+  () => { st.misura = m; aggiorna(); }));
+TIMBRI.forEach(t => crea('#timbri', '', 'Timbro ' + t, {}, t, () => { st.timbro = t; $('#timbri').hidden = true; aggiorna(); }));
+document.querySelectorAll('.att').forEach(b => b.onclick = () => {
+  const box = $('#timbri');
+  box.hidden = b.dataset.t !== 'timbro' || !box.hidden;
+  st.t = b.dataset.t; aggiorna();
+});
+
+// Nessuna domanda di conferma: se è un errore, "Annulla" riporta il disegno
+$('#nuovo').onclick = () => {
+  if (vuoto || dita.size) return;
+  ricorda(); foglioBianco(); conserva();
+  tela.classList.remove('nuovo'); void tela.offsetWidth; tela.classList.add('nuovo');
+};
+$('#salva').onclick = () => tela.toBlob(async blob => {
+  const nome = 'disegno-' + new Date().toISOString().slice(0,19).replace(/[:T]/g,'-') + '.png';
+  const file = new File([blob], nome, {type:'image/png'});
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  if (ios && navigator.canShare && navigator.canShare({files:[file]})){
+    try { await navigator.share({files:[file]}); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+});
+
+/* ---------- salvataggio automatico (IndexedDB, solo su questo dispositivo) ---------- */
+const db = new Promise(ok => { try {
+  const r = indexedDB.open('disegna', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('d');
+  r.onsuccess = () => ok(r.result); r.onerror = () => ok(null);
+} catch { ok(null); } });
+let timer;
+function conserva(){ clearTimeout(timer); timer = setTimeout(scrivi, 600); }
+function scrivi(){
+  clearTimeout(timer); timer = 0;
+  const metti = async v => { const d = await db; if (d) try { d.transaction('d','readwrite').objectStore('d').put(v, 'ultimo'); } catch {} };
+  vuoto ? metti(null) : tela.toBlob(metti);
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden && timer) scrivi(); });
+async function riprendi(){
+  const d = await db; if (!d) return;
+  const r = d.transaction('d').objectStore('d').get('ultimo');
+  r.onsuccess = async () => {
+    if (!r.result || !vuoto) return;
+    try {
+      const im = await createImageBitmap(r.result);
+      if (!vuoto) return;
+      tela.width = im.width; tela.height = im.height; ctx.drawImage(im, 0, 0); vuoto = false; adatta();
+    } catch {}
+  };
+}
+
+/* ---------- niente zoom, menu o scorrimento mentre si disegna ---------- */
+for (const ev of ['contextmenu','gesturestart','dragstart']) document.addEventListener(ev, e => e.preventDefault());
+tela.addEventListener('touchstart', e => e.preventDefault(), {passive:false});
+document.addEventListener('keydown', e => {
+  if (!(e.ctrlKey || e.metaKey)) return;
+  const k = e.key.toLowerCase();
+  if (k === 'z'){ e.preventDefault(); e.shiftKey ? $('#rifai').click() : $('#annulla').click(); }
+  if (k === 'y'){ e.preventDefault(); $('#rifai').click(); }
+});
+
+foglioBianco(); aggiorna(); bottoni(); riprendi();
+</script>
+</body>
+</html>
